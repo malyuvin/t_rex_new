@@ -4,7 +4,7 @@ all:
 	cd build && cmake --build .
 
 start:
-	cd build && ./MyExe
+	/home/maluvin/Gera/cmake-sfml-project/build/bin/main
 	
 clean:
 	rm -rf build
