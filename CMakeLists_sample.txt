@@ -1,0 +1,19 @@
+cmake_minimum_required(VERSION 3.16)
+project(SFMLTrex LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+find_package(SFML 2.5 COMPONENTS graphics window system audio REQUIRED)
+
+add_executable(trex
+    main.cpp
+    Player.cpp
+    Obstacle.cpp
+    BackgroundObject.cpp
+    GameTimer.cpp
+    SoundManager.cpp
+)
+
+target_include_directories(trex PRIVATE .)
+target_link_libraries(trex PRIVATE sfml-graphics sfml-window sfml-system sfml-audio)
