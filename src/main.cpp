@@ -7,7 +7,7 @@
 #include <iostream>
 #include <string>
 #include "Player.hpp"
-
+#include <windows.h>
 using namespace std;
 
 #define path "C:/Users/malyu/OneDrive/Рабочий стол/To_Del/t_rex/sfml_homework/src/"
@@ -20,7 +20,7 @@ enum class PlayerState {
 
 class Player {
 public:
-	Player(float groundYy, std::string pathtotexture) :
+	Player(float groundYy, std::string pathtotexture,  sf::Vector2f scale ={1.0,1.0}) :
 		groundY(groundYy), sprite(texture), sound_jump(buffer_jump1), frame_x(0), frame_y(0) {
 		if (!texture.loadFromFile(pathtotexture)) {
 			std::cerr << "Ошибка загрузки текстуры!\n";
@@ -31,10 +31,11 @@ public:
 			cout<<"***------------------------***"<<'\n';
 		}
 		sprite.setTexture(texture);
-		frame_x = 4;
-		frame_y = 4;
+		sprite.setScale(scale);
+		frame_x = 5;
+		frame_y = 1;
 		const sf::Vector2u textureSize = texture.getSize();
-		frameheight = textureSize.y/frame_x;
+		frameheight = textureSize.y/frame_y;
 		framewidth = textureSize.x/frame_x;
 
 		    reset();
@@ -58,6 +59,9 @@ public:
 	void update(float dt) {
 		if (state == PlayerState::Jumping) {
 			velocityY += Gravity * dt;
+			cout<<Gravity * dt<<endl;
+			cout<<velocityY<<endl;
+			cout<<velocityY*dt<<endl;
 			position.y += velocityY * dt;
 			// Приземление
 			if (position.y >= groundY) {
@@ -98,10 +102,10 @@ public:
 					if (animationTime_ >= AnimationPeriod) {
 						animationTime_ = 0.f;
 						frame_x++;
-						if (frame_x > 3) {
-							frame_y = (frame_y + 1)%4;
-						}
-						frame_x %=4;
+						// if (frame_x > 3) {
+						// 	frame_y = (frame_y + 1)%4;
+						// }
+						frame_x %=3;
 
 					}
 
@@ -117,14 +121,8 @@ public:
 				sprite.setPosition({position.x, position.y});
 				if (animationTime_ >= AnimationPeriod) {
 					animationTime_ = 0.f;
-					frame_x++;
-					if (frame_x > 3) {
-						frame_y = (frame_y + 1)%4;
-					}
-					frame_x %=4;
-
+					frame_x = 3 + (frame_x - 3 + 1) % 2;
 				}
-
 				//frame =  2 + frame%2;
 				sprite.setTextureRect(
 					sf::IntRect(
@@ -203,7 +201,9 @@ public:
             }
         }
     	if (position_.x<= 0) {
-    		position_.x = spawnX_;
+    		//костыль с координатой спавна. В конструктор передается начальная координата а спавниться должен от края.
+    		//решение: сдвигать на 1000 пикселей что бы хватило установить точку спавна за пределами края
+    		position_.x = spawnX_ + 1000;
     		if (type_ == EnemyType::Pterodactyl) {
     			int shift_y = rand()%200;
     			position_.y = groundY_ - shift_y;
@@ -269,32 +269,162 @@ private:
 // 		return (event.type == sf::Event::KeyPressed && (event.key.code == sf::Keyboard::Space || event.key.code == sf::Keyboard::Up))|| event.type == sf::Event::MouseButtonPressed;
 // 	}
 // }
+//в данном класе не реализовано движение двух спрайтов независимо друг к другу последовательно для создания ээфекта непрырывной земли
+class Path {
+public:
+    // groundY — координата земли (нижняя граница препятствия), spawnX — точка появления справа.
+    Path(float groundYy, float groundXx, const std::string pathToTexture, EnemyType enemyType)
+        : type_(enemyType), groundY_(groundYy), spawnX_(groundXx), sprite_(texture_)  {
+        if (!texture_.loadFromFile(pathToTexture)) {
+            throw std::runtime_error("Ошибка загрузки текстуры: " + pathToTexture);
+        }
+    	sprite_.setTexture(texture_);
+
+        const sf::Vector2u textureSize = texture_.getSize();
+
+        //framesCount = (type_ == EnemyType::Ground) ? 3 : 1;
+        framesCount = 1;
+
+        //frameSize_ = {textureSize.x / framesCount, textureSize.y};
+        frameSize_ = {textureSize.x, textureSize.y};
+        reset();
+    }
+
+    void update(float dt, float speed) {
+        position_.x -= speed * dt;
+
+        // Кадры меняются ТОЛЬКО у птеродактиля.
+        // if (isAnimated()) {
+        //     animationTime_ += dt;
+        //     if (animationTime_ >= AnimationPeriod) {
+        //         animationTime_ = 0.f;
+        //         setFrame((currentFrame_ + 1) % framesCount);
+        //     }
+        // }
+    	if ((position_.x+frameSize_.x)<= 0) {
+    		// лишь один фрейм должен быть
+    		// setFrame(rand()%framesCount);
+    		position_.x = spawnX_;
+    		sprite_.setPosition(position_);
+    	}
+        sprite_.setPosition(position_);
+    }
+
+    void draw(sf::RenderTarget& target) const {
+        target.draw(sprite_);
+    }
+
+    // sf::FloatRect bounds() const {
+    //     constexpr float padding = 4.f;
+    //     return {position_.x + padding, position_.y + padding, (float)(frameSize_.x) - 2.f * padding, (float)(frameSize_.y) - 2.f * padding};
+    // }
+
+    bool isOffscreen() const {
+        return position_.x + static_cast<float>(frameSize_.x) < 0.f;
+    }
+
+    void reset() {
+        // groundY — линия земли; нижняя граница текстуры ставится на неё.
+        position_ = {spawnX_, groundY_ };//- static_cast<float>(frameSize_.y)
+        currentFrame_ = 0;
+        animationTime_ = 0.f;
+        //setFrame(0);
+    	sprite_.setTextureRect(sf::IntRect(
+			{0, 0},
+			{static_cast<signed int>(frameSize_.x), static_cast<signed int>(frameSize_.y)}
+			));
+    	sprite_.setPosition(position_);
+    }
+
+    bool isAnimated() const { return type_ == EnemyType::Pterodactyl; }
+
+private:
+    void setFrame(unsigned frame) {
+        currentFrame_ = frame;
+    	int xOffset = frame * frameSize_.x;
+    	int a = frameSize_.x;
+    	int b = frameSize_.y;
+        sprite_.setTextureRect(sf::IntRect(
+            {xOffset, 0},
+            {a, b}
+            ));
+        sprite_.setPosition(position_);
+    }
+
+    EnemyType type_;
+    float groundY_;
+    float spawnX_;
+    sf::Vector2f position_;
+    sf::Texture texture_;
+    sf::Sprite sprite_;
+    sf::Vector2u frameSize_{};
+    unsigned currentFrame_ = 0;
+    float animationTime_ = 0.f;
+	int framesCount;
+    float AnimationPeriod = 0.16f;
+};
+
+class TextureManager
+{
+public:
+	bool load(const std::string& name,const std::string& filename)
+	{
+		sf::Texture texture;
+
+		if (!texture.loadFromFile(filename))
+			return false;
+
+		textures[name] = std::move(texture);
+		return true;
+	}
+
+	sf::Texture& get(const std::string& name)
+	{
+		return textures.at(name);
+	}
+
+private:
+	std::unordered_map<std::string, sf::Texture> textures;
+};
 
 
-float GroundY = 850.f;
-float GroundX = 1900.f;
 
 int main()
 {
+	sf::VideoMode desktopMode = sf::VideoMode::getDesktopMode();
+	double screen_proportion = 0.8;
+	float GroundY = (float)desktopMode.size.y*screen_proportion*0.7;//(float)desktopMode.size.y * 0.7;
+	float GroundX = (float)desktopMode.size.x*screen_proportion*0.7;
+	// float camera_size_X = (float)desktopMode.size.x*screen_proportion*0.25;
+	// float camera_size_Y = (float)desktopMode.size.y*screen_proportion*0.25;
+	// float camera_origin_X = 0;//(float)desktopMode.size.x*screen_proportion - camera_size_X;
+	// float camera_origin_Y = (float)desktopMode.size.y*screen_proportion - camera_size_Y;
 
-	sf::RenderWindow window( sf::VideoMode( { 2000, 1188 } ), "T-Rex Runner" );
+	sf::RenderWindow window( sf::VideoMode( { static_cast<unsigned>(desktopMode.size.x*screen_proportion), static_cast<unsigned>(desktopMode.size.y*screen_proportion) } ), "T-Rex Runner" );
 	// window.setVerticalSyncEnabled(true);
-	Player player(GroundY, path"Dino.png");
+	Player player(GroundY, path"t_rex.png");
 	Enemy ptero(GroundY,GroundX, path"ptera.png",EnemyType::Pterodactyl);
 	Enemy cactus_1(GroundY,GroundX, path"Cactus01.png",EnemyType::SmallCactus1);
 	Enemy cloud_1(100,GroundX, path"cloud.png",EnemyType::SmallCactus1);
 	Enemy cloud_2(400,GroundX, path"cloud.png",EnemyType::SmallCactus1);
-	Enemy ground_1(GroundY - 20,1000, path"Road_1.png",EnemyType::Ground);
+	//Enemy ground_1(GroundY - 20,1000, path"Road_1.png",EnemyType::Ground);
+	Path gr_1(GroundY,static_cast<unsigned>(desktopMode.size.x*screen_proportion), path"road1.png",EnemyType::Ground);
 
 	sf::Music music_back(path"hanging_tree.wav");
 	music_back.setLooping(true);
-	music_back.setVolume(50.f);
+	music_back.setVolume(100.f);
 	sf::Clock clock;
+	sf::Clock clock_2;
 	//---------------------------------
 	music_back.play();
+	//sf::View camera(sf::FloatRect({camera_origin_X, camera_origin_Y},{ camera_size_X, camera_size_Y}));
+
 	while ( window.isOpen() )
 	{
+		//window.setView(camera);
 
+		//camera.move({0.5, 0.f});
+		// camera.zoom(0.5f);
 		float dt = std::min(clock.restart().asSeconds(), .05f);
 		while ( const std::optional event = window.pollEvent() )
 		{
@@ -319,15 +449,18 @@ int main()
 		cactus_1.update(dt, 300);
 		cloud_1.update(dt, 200);
 		cloud_2.update(dt, 250);
+		gr_1.update(dt, 200);
 		//ground_1.update(dt,500);
 
 		window.clear(sf::Color::White);
 
-		player.draw(window);
+
 		ptero.draw(window);
 		cactus_1.draw(window);
 		cloud_1.draw(window);
 		cloud_2.draw(window);
+		player.draw(window);
+		gr_1.draw(window);
 		//ground_1.draw(window);
 		window.display();
 	}
