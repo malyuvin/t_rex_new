@@ -274,13 +274,14 @@ class Path {
 public:
     // groundY — координата земли (нижняя граница препятствия), spawnX — точка появления справа.
     Path(float groundYy, float groundXx, const std::string pathToTexture, EnemyType enemyType)
-        : type_(enemyType), groundY_(groundYy), spawnX_(groundXx), sprite_(texture_)  {
+        : type_(enemyType), groundY_(groundYy), spawnX_(groundXx), sprite_(texture_), sprite2_(texture_)  {
         if (!texture_.loadFromFile(pathToTexture)) {
             throw std::runtime_error("Ошибка загрузки текстуры: " + pathToTexture);
         }
     	sprite_.setTexture(texture_);
+    	sprite2_.setTexture(texture_);
 
-        const sf::Vector2u textureSize = texture_.getSize();
+    	textureSize = texture_.getSize();
 
         //framesCount = (type_ == EnemyType::Ground) ? 3 : 1;
         framesCount = 1;
@@ -292,26 +293,22 @@ public:
 
     void update(float dt, float speed) {
         position_.x -= speed * dt;
-
-        // Кадры меняются ТОЛЬКО у птеродактиля.
-        // if (isAnimated()) {
-        //     animationTime_ += dt;
-        //     if (animationTime_ >= AnimationPeriod) {
-        //         animationTime_ = 0.f;
-        //         setFrame((currentFrame_ + 1) % framesCount);
-        //     }
-        // }
+        position2_.x -= speed * dt;
     	if ((position_.x+frameSize_.x)<= 0) {
-    		// лишь один фрейм должен быть
-    		// setFrame(rand()%framesCount);
-    		position_.x = spawnX_;
+    		position_.x = position2_.x + frameSize_.x;
     		sprite_.setPosition(position_);
     	}
+    	if ((position2_.x+frameSize_.x)<= 0) {
+    		position2_.x =  position_.x + frameSize_.x;
+    		sprite2_.setPosition(position2_);
+    	}
         sprite_.setPosition(position_);
+        sprite2_.setPosition(position2_);
     }
 
     void draw(sf::RenderTarget& target) const {
         target.draw(sprite_);
+    	target.draw(sprite2_);
     }
 
     // sf::FloatRect bounds() const {
@@ -319,13 +316,14 @@ public:
     //     return {position_.x + padding, position_.y + padding, (float)(frameSize_.x) - 2.f * padding, (float)(frameSize_.y) - 2.f * padding};
     // }
 
-    bool isOffscreen() const {
-        return position_.x + static_cast<float>(frameSize_.x) < 0.f;
-    }
+    // bool isOffscreen() const {
+    //     return position_.x + static_cast<float>(frameSize_.x) < 0.f;
+    // }
 
     void reset() {
         // groundY — линия земли; нижняя граница текстуры ставится на неё.
-        position_ = {spawnX_, groundY_ };//- static_cast<float>(frameSize_.y)
+        position_ = {0, groundY_ };//- static_cast<float>(frameSize_.y)
+        position2_ = {position_.x + static_cast<float>(textureSize.x), groundY_ };
         currentFrame_ = 0;
         animationTime_ = 0.f;
         //setFrame(0);
@@ -333,31 +331,40 @@ public:
 			{0, 0},
 			{static_cast<signed int>(frameSize_.x), static_cast<signed int>(frameSize_.y)}
 			));
+    	sprite2_.setTextureRect(sf::IntRect(
+			{0, 0},
+			{static_cast<signed int>(frameSize_.x), static_cast<signed int>(frameSize_.y)}
+			));
     	sprite_.setPosition(position_);
+    	sprite2_.setPosition(position2_);
+
     }
 
-    bool isAnimated() const { return type_ == EnemyType::Pterodactyl; }
+    //bool isAnimated() const { return type_ == EnemyType::Pterodactyl; }
 
 private:
-    void setFrame(unsigned frame) {
-        currentFrame_ = frame;
-    	int xOffset = frame * frameSize_.x;
-    	int a = frameSize_.x;
-    	int b = frameSize_.y;
-        sprite_.setTextureRect(sf::IntRect(
-            {xOffset, 0},
-            {a, b}
-            ));
-        sprite_.setPosition(position_);
-    }
+    // void setFrame(unsigned frame) {
+    //     currentFrame_ = frame;
+    // 	int xOffset = frame * frameSize_.x;
+    // 	int a = frameSize_.x;
+    // 	int b = frameSize_.y;
+    //     sprite_.setTextureRect(sf::IntRect(
+    //         {xOffset, 0},
+    //         {a, b}
+    //         ));
+    //     sprite_.setPosition(position_);
+    // }
 
     EnemyType type_;
     float groundY_;
     float spawnX_;
     sf::Vector2f position_;
+    sf::Vector2f position2_;
     sf::Texture texture_;
     sf::Sprite sprite_;
+    sf::Sprite sprite2_;
     sf::Vector2u frameSize_{};
+	sf::Vector2u textureSize;
     unsigned currentFrame_ = 0;
     float animationTime_ = 0.f;
 	int framesCount;
@@ -395,10 +402,7 @@ int main()
 	double screen_proportion = 0.8;
 	float GroundY = (float)desktopMode.size.y*screen_proportion*0.7;//(float)desktopMode.size.y * 0.7;
 	float GroundX = (float)desktopMode.size.x*screen_proportion*0.7;
-	// float camera_size_X = (float)desktopMode.size.x*screen_proportion*0.25;
-	// float camera_size_Y = (float)desktopMode.size.y*screen_proportion*0.25;
-	// float camera_origin_X = 0;//(float)desktopMode.size.x*screen_proportion - camera_size_X;
-	// float camera_origin_Y = (float)desktopMode.size.y*screen_proportion - camera_size_Y;
+
 
 	sf::RenderWindow window( sf::VideoMode( { static_cast<unsigned>(desktopMode.size.x*screen_proportion), static_cast<unsigned>(desktopMode.size.y*screen_proportion) } ), "T-Rex Runner" );
 	// window.setVerticalSyncEnabled(true);
@@ -407,7 +411,6 @@ int main()
 	Enemy cactus_1(GroundY,GroundX, path"Cactus01.png",EnemyType::SmallCactus1);
 	Enemy cloud_1(100,GroundX, path"cloud.png",EnemyType::SmallCactus1);
 	Enemy cloud_2(400,GroundX, path"cloud.png",EnemyType::SmallCactus1);
-	//Enemy ground_1(GroundY - 20,1000, path"Road_1.png",EnemyType::Ground);
 	Path gr_1(GroundY,static_cast<unsigned>(desktopMode.size.x*screen_proportion), path"road1.png",EnemyType::Ground);
 
 	sf::Music music_back(path"hanging_tree.wav");
@@ -450,7 +453,6 @@ int main()
 		cloud_1.update(dt, 200);
 		cloud_2.update(dt, 250);
 		gr_1.update(dt, 200);
-		//ground_1.update(dt,500);
 
 		window.clear(sf::Color::White);
 
@@ -461,7 +463,7 @@ int main()
 		cloud_2.draw(window);
 		player.draw(window);
 		gr_1.draw(window);
-		//ground_1.draw(window);
+
 		window.display();
 	}
 }
