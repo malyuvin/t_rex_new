@@ -18,20 +18,26 @@ enum class PlayerState {
 	Sitting   // Присел
 };
 
+
+
 class Player {
 public:
 	Player(float groundYy, std::string pathtotexture,  sf::Vector2f scale ={1.0,1.0}) :
-		groundY(groundYy), sprite(texture), sound_jump(buffer_jump1), frame_x(0), frame_y(0) {
+		groundY(groundYy),  texture(loadTexture(pathtotexture)),sprite(texture), sound_jump(buffer_jump1), frame_x(0), frame_y(0), MyboundingBox({}) {
 		if (!texture.loadFromFile(pathtotexture)) {
 			std::cerr << "Ошибка загрузки текстуры!\n";
 		}
 
-		if (!buffer_jump1.loadFromFile(path"sound1.mp3")) {
-			std::cerr << "Ошибка загрузки звука!\n";
-			cout<<"***------------------------***"<<'\n';
-		}
-		sprite.setTexture(texture);
+		// if (!buffer_jump1.loadFromFile(path"sound1.mp3")) {
+		// 	std::cerr << "Ошибка загрузки звука!\n";
+		// 	cout<<"***------------------------***"<<'\n';
+		// }
+		// sprite.setTexture(texture);
+
 		sprite.setScale(scale);
+		MyboundingBox = sprite.getGlobalBounds();
+		cout<<"Player x: "<<MyboundingBox.size.x<<endl;
+		cout<<"Player y: "<<MyboundingBox.size.y<<endl;
 		frame_x = 5;
 		frame_y = 1;
 		const sf::Vector2u textureSize = texture.getSize();
@@ -59,9 +65,9 @@ public:
 	void update(float dt) {
 		if (state == PlayerState::Jumping) {
 			velocityY += Gravity * dt;
-			cout<<Gravity * dt<<endl;
-			cout<<velocityY<<endl;
-			cout<<velocityY*dt<<endl;
+			// cout<<Gravity * dt<<endl;
+			// cout<<velocityY<<endl;
+			// cout<<velocityY*dt<<endl;
 			position.y += velocityY * dt;
 			// Приземление
 			if (position.y >= groundY) {
@@ -75,8 +81,7 @@ public:
 			animationTime_ += dt;
 	}
 
-
-
+	
 	void draw(sf::RenderTarget& target)  {
 		const sf::Color color_green(0, 255, 0);
 		const sf::Color color_red(255, 0, 0);
@@ -134,12 +139,30 @@ public:
 		}
 		target.draw(sprite);
 	}
-	sf::FloatRect bounds() const;
+	bool contains(sf::FloatRect &EnemyboundingBox) const {
+
+		if (const std::optional intersection = MyboundingBox.findIntersection(EnemyboundingBox))
+		{
+			cout<<"COLLISION DETECTED"<<endl;
+			return true;
+		}
+		return false;
+	}
+	static sf::Texture loadTexture(const std::string& filePath)
+	{
+		sf::Texture texture;
+
+		if (!texture.loadFromFile(filePath))
+			throw std::runtime_error("Failed to load texture");
+
+		return texture;
+	}
 	void reset() {
 		    position = {90.f, groundY};
 		    velocityY = 0.f;
 		state = PlayerState::Standing;
 		}
+
 private:
 	float groundY;
 	sf::Vector2f position;
@@ -158,6 +181,7 @@ private:
 	sf::Sound sound_jump;
 	float animationTime_ = 0.f;
 	float AnimationPeriod = 0.16f;
+	sf::FloatRect MyboundingBox;
 };
 
 enum class EnemyType {
@@ -175,12 +199,14 @@ class Enemy {
 public:
     // groundY — координата земли (нижняя граница препятствия), spawnX — точка появления справа.
     Enemy(float groundYy, float groundXx, const std::string pathToTexture, EnemyType enemyType)
-        : type_(enemyType), groundY_(groundYy), spawnX_(groundXx), sprite_(texture_)  {
-        if (!texture_.loadFromFile(pathToTexture)) {
-            throw std::runtime_error("Ошибка загрузки текстуры: " + pathToTexture);
-        }
-    	sprite_.setTexture(texture_);
-
+        : type_(enemyType), groundY_(groundYy), spawnX_(groundXx),  texture_(loadTexture(pathToTexture)),sprite_(texture_),MyboundingBox({})  {
+     //    if (!texture_.loadFromFile(pathToTexture)) {
+     //        throw std::runtime_error("Ошибка загрузки текстуры: " + pathToTexture);
+     //    }
+    	// sprite_.setTexture(texture_);
+    	MyboundingBox = sprite_.getGlobalBounds();
+    	cout<<"Pterodact x: "<<MyboundingBox.size.x<<endl;
+    	cout<<"Pterodact y: "<<MyboundingBox.size.y<<endl;
         const sf::Vector2u textureSize = texture_.getSize();
 
         framesCount = (type_ == EnemyType::Pterodactyl) ? 4 : 1;
@@ -188,7 +214,15 @@ public:
         frameSize_ = {textureSize.x / framesCount, textureSize.y};
         reset();
     }
+	static sf::Texture loadTexture(const std::string& filePath)
+    {
+    	sf::Texture texture;
 
+    	if (!texture.loadFromFile(filePath))
+    		throw std::runtime_error("Failed to load texture");
+
+    	return texture;
+    }
     void update(float dt, float speed) {
         position_.x -= speed * dt;
 
@@ -207,6 +241,8 @@ public:
     		if (type_ == EnemyType::Pterodactyl) {
     			int shift_y = rand()%200;
     			position_.y = groundY_ - shift_y;
+    		}else if (type_ == EnemyType::SmallCactus1) {
+    			position_.y = (rand()%2 == 0) ? groundY_ + 20:groundY_ - 20;
     		}
     	}
         sprite_.setPosition(position_);
@@ -235,6 +271,10 @@ public:
 
     bool isAnimated() const { return type_ == EnemyType::Pterodactyl; }
 
+	sf::FloatRect& getbounds() {
+	    return MyboundingBox;
+    }
+
 private:
     void setFrame(unsigned frame) {
         currentFrame_ = frame;
@@ -259,6 +299,7 @@ private:
     float animationTime_ = 0.f;
 	int framesCount;
     float AnimationPeriod = 0.16f;
+	sf::FloatRect MyboundingBox;
 };
 
 // namespace {
@@ -411,7 +452,19 @@ int main()
 	Enemy cactus_1(GroundY,GroundX, path"Cactus01.png",EnemyType::SmallCactus1);
 	Enemy cloud_1(100,GroundX, path"cloud.png",EnemyType::SmallCactus1);
 	Enemy cloud_2(400,GroundX, path"cloud.png",EnemyType::SmallCactus1);
-	Path gr_1(GroundY,static_cast<unsigned>(desktopMode.size.x*screen_proportion), path"road1.png",EnemyType::Ground);
+	Path gr_1(GroundY + 50.0,static_cast<unsigned>(desktopMode.size.x*screen_proportion), path"road1.png",EnemyType::Ground);
+
+
+	sf::RectangleShape hitbox;
+
+	hitbox.setPosition({500.0,500.0});
+	hitbox.setSize({100.0,100.0});
+
+	hitbox.setFillColor(sf::Color::Transparent);
+	hitbox.setOutlineColor(sf::Color::Red);
+	hitbox.setOutlineThickness(2.f);
+
+
 
 	sf::Music music_back(path"hanging_tree.wav");
 	music_back.setLooping(true);
@@ -445,7 +498,7 @@ int main()
 				}
 			}
 		}
-
+		player.contains(cactus_1.getbounds());
 
 		player.update(dt);
 		ptero.update(dt, 400);
@@ -456,7 +509,7 @@ int main()
 
 		window.clear(sf::Color::White);
 
-
+		window.draw(hitbox);
 		ptero.draw(window);
 		cactus_1.draw(window);
 		cloud_1.draw(window);
